@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>D3S02 Disaster Shelter Finder</title>
+<meta name="claude:search" content="AI disaster shelter recommendation app. Families enter size and needs, get ranked shelters with a percentage match score, book a seat and receive a QR pass. Includes SOS requests, family lookup and an admin dashboard. Emergency-themed cards with a city map.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6f9;--card:#fff;--tx:#1a2233;--mut:#5d6b82;--bd:#dde3ec;--red:#d92d20;--amb:#d98a00;--grn:#12805c;--pri:#c2410c;--map:#e8eef5}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f141c;--card:#1a212d;--tx:#eef2f8;--mut:#9aa8bd;--bd:#2c3748;--map:#18212e}}
+:root[data-theme=dark]{--bg:#0f141c;--card:#1a212d;--tx:#eef2f8;--mut:#9aa8bd;--bd:#2c3748;--map:#18212e}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif}
+header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{margin:0;font-size:18px;font-weight:800}
+button,select,input,textarea{font:inherit;color:inherit}
+.lang{background:#fff3;border:1px solid #fff8;color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer}
+nav{display:flex;gap:6px;padding:10px 16px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--bd)}
+nav button{border:0;background:transparent;padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:600;color:var(--mut);white-space:nowrap}
+nav button.on{background:var(--pri);color:#fff}
+main{max-width:1000px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #0000000d}
+.grid{display:grid;gap:14px;grid-template-columns:1fr 1fr}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+label{display:block;font-weight:600;margin:8px 0 3px}
+input[type=text],input[type=number],input[type=password],select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+.chk{display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;font-weight:400}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;transition:transform .1s}
+.btn:active{transform:scale(.97)}.btn.sos{background:var(--red);width:100%;font-size:17px;padding:14px}.btn.sm{padding:4px 9px;font-size:13px}.btn.alt{background:#475569}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff}
+.g{background:var(--grn)}.a{background:var(--amb)}.r{background:var(--red)}
+.badge{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:1px 7px;font-size:12px;margin:2px 3px 0 0}
+.mapw{background:var(--map);border-radius:12px;border:1px solid var(--bd);overflow:hidden}svg{display:block;width:100%;height:auto}
+.res{border-left:5px solid var(--grn)}.score{font-size:26px;font-weight:800;color:var(--grn)}
+.bar{height:6px;background:var(--bd);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}
+.tw{overflow-x:auto}.hide{display:none}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#111827;color:#fff;padding:12px 14px;border-radius:12px;z-index:9;display:none}
+.pass{text-align:center;border:2px dashed var(--pri)}
+small,.mut{color:var(--mut)}
+</style></head><body>
+<header><h1>🛟 <span data-i="title">Disaster Shelter Finder</span></h1><button class="lang" id="lg">हिन्दी</button></header>
+<nav id="nav"></nav>
+<main>
+<section id="find">
+<div class="grid">
+<div class="card"><h3 data-i="h1" style="margin-top:0">Find Shelter Now</h3>
+<small data-i="tap">Tap the map to set your location (blue dot).</small>
+<div class="mapw" id="mapbox"></div>
+<small>● <span style="color:var(--grn)">Available</span> ● <span style="color:var(--amb)">Filling fast</span> ● <span style="color:var(--red)">Full</span> &nbsp; ⚠ Road blocked</small></div>
+<div class="card"><label data-i="fam">Family size</label><input type="number" id="fs" min="1" max="30" value="4">
+<label data-i="needs">Needs</label>
+<div id="nf"></div>
+<button class="btn" id="go" style="margin-top:12px;width:100%" data-i="go">Recommend shelters</button>
+<p class="mut" style="font-size:12px">Score = Distance 40% + Medical/Special 30% + Capacity 20% + Food/Water 10%. Shelters over 85% full are penalised; blocked roads are penalised heavily.</p></div></div>
+<div id="out"></div></section>
+
+<section id="sos" class="hide"><div class="card"><h3 style="margin-top:0">🆘 <span data-i="sos">SOS / Evacuation request</span></h3>
+<label>Name</label><input type="text" id="sn"><label>Phone</label><input type="text" id="sp"><label>Emergency note</label><textarea id="sx" rows="3" placeholder="Trapped on 2nd floor, elderly person, no power..."></textarea>
+<p class="mut">Location: <b id="sloc">tap map on Find tab, else unknown</b></p>
+<button class="btn sos" id="sbtn">SEND SOS</button></div></section>
+
+<section id="reu" class="hide"><div class="card"><h3 style="margin-top:0" data-i="reu">Missing / Reunite lookup</h3>
+<label>Booking code or phone</label><input type="text" id="rq" placeholder="BK1234 or phone"><button class="btn" id="rbtn" style="margin-top:10px">Search</button>
+<p id="rres"></p><small>Privacy: only check-in status and shelter name are shown.</small></div></section>
+
+<section id="adm" class="hide"></section>
+</main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const NEEDS=[['med','Medical'],['wheel','Wheelchair'],['pet','Pet-friendly'],['infant','Infant supplies'],['power','Power backup'],['safe','Safe zone (women/children)']];
+const TR={en:{title:'Disaster Shelter Finder',h1:'Find Shelter Now',tap:'Tap the map to set your location (blue dot).',fam:'Family size',needs:'Needs',go:'Recommend shelters',sos:'SOS / Evacuation request',reu:'Missing / Reunite lookup',tab:['Find Shelter','SOS','Reunite','Admin']},
+hi:{title:'आपदा आश्रय खोजक',h1:'अभी आश्रय खोजें',tap:'अपना स्थान चुनने के लिए नक्शे पर टैप करें।',fam:'परिवार के सदस्य',needs:'ज़रूरतें',go:'आश्रय सुझाएँ',sos:'SOS / निकासी अनुरोध',reu:'लापता / पुनर्मिलन खोज',tab:['आश्रय खोजें','SOS','पुनर्मिलन','एडमिन']}};
+let lang='en';
+const seed=()=>({sh:[
+['City Hall Relief Center',40,30,300,120,5,4,1,1,0,1,1,0],['St. Mary School',20,20,200,190,3,2,1,0,1,0,0,1],['Riverside Sports Complex',70,18,500,150,4,5,1,1,1,1,1,1],['Govt. Medical College Camp',55,45,250,200,6,5,1,1,0,1,1,0],['Lakeview Community Hall',15,52,150,60,2,3,0,0,1,0,0,1],['Central Railway Hall',50,58,400,396,1,1,1,1,0,0,0,0],['Hilltop Temple Complex',85,40,180,40,7,6,0,0,1,0,0,1],['Eastside College Auditorium',80,60,350,120,4,3,1,1,0,1,1,1],['North Gate Stadium',30,8,600,310,5,5,1,1,1,1,1,1],['Harbor Warehouse Shelter',92,10,220,100,1.5,2,0,0,0,0,0,0]
+].map((a,i)=>({id:i+1,name:a[0],x:a[1],y:a[2],cap:a[3],occ:a[4],water:a[5],food:a[6],med:a[7],wheel:a[8],pet:a[9],infant:a[10],power:a[11],safe:a[12],blocked:i==1})),bk:[],sos:[]});
+let DB;try{DB=JSON.parse(localStorage.getItem('d3s02'))}catch(e){}if(!DB||!DB.sh)DB=seed();
+const save=()=>{try{localStorage.setItem('d3s02',JSON.stringify(DB))}catch(e){}};
+let me={x:45,y:40,set:false},isAdmin=false;
+const toast=m=>{const t=$('#toast');t.innerHTML=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',6000)};
+const pct=s=>s.occ/s.cap,col=s=>pct(s)>=1?'var(--red)':pct(s)>.85?'var(--amb)':'var(--grn)',cls=s=>pct(s)>=1?'r':pct(s)>.85?'a':'g',lab=s=>pct(s)>=1?'Full':pct(s)>.85?'Filling fast':'Available';
+const km=s=>Math.hypot(s.x-me.x,s.y-me.y)*.15;
+
+// ---- tabs
+const ids=['find','sos','reu','adm'];
+function tabs(a='find'){$('#nav').innerHTML=TR[lang].tab.map((t,i)=>`<button class="${ids[i]==a?'on':''}" onclick="tabs('${ids[i]}')">${t}</button>`).join('');
+ids.forEach(i=>$('#'+i).classList.toggle('hide',i!=a));if(a=='adm')admin();if(a=='sos')$('#sloc').textContent=me.set?`approx. map point (${me.x.toFixed(0)}, ${me.y.toFixed(0)})`:'unknown'}
+$('#lg').onclick=()=>{lang=lang=='en'?'hi':'en';$('#lg').textContent=lang=='en'?'हिन्दी':'English';document.querySelectorAll('[data-i]').forEach(e=>{e.textContent=TR[lang][e.dataset.i]});tabs(ids.find((i,k)=>!$('#'+i).classList.contains('hide')))};
+$('#nf').innerHTML=NEEDS.map(n=>`<label class="chk"><input type="checkbox" value="${n[0]}">${n[1]}</label>`).join('');
+
+// ---- map
+function map(hl){const rec=hl||[];let s=`<svg viewBox="0 0 100 70"><path d="M0 38 C25 30 40 48 60 40 S90 30 100 36 L100 42 C90 36 65 46 60 46 S25 36 0 44Z" fill="#4aa3df55"/><g stroke="#8893a5" stroke-width=".5" opacity=".6"><path d="M0 20H100M0 62H100M25 0V70M65 0V70M10 0L90 70"/></g>`;
+DB.sh.forEach(h=>{s+=`<circle cx="${h.x}" cy="${h.y}" r="${rec.includes(h.id)?3.6:2.6}" fill="${col(h)}" stroke="#fff" stroke-width=".7"/><text x="${h.x}" y="${h.y+.9}" font-size="2.6" fill="#fff" text-anchor="middle" font-weight="700">${h.id}</text>`;if(h.blocked)s+=`<text x="${h.x+3}" y="${h.y-2}" font-size="5">⚠</text>`});
+s+=`<circle cx="${me.x}" cy="${me.y}" r="2" fill="#2563eb" stroke="#fff" stroke-width=".7"/><circle cx="${me.x}" cy="${me.y}" r="5" fill="#2563eb33"/></svg>`;$('#mapbox').innerHTML=s;
+$('#mapbox svg').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();me={x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*70,set:true};map(rec)}}
+
+// ---- AI engine
+function rank(fam,needs){return DB.sh.map(s=>{const av=s.cap-s.occ;if(av<fam)return null;
+const d=km(s),dist=Math.max(0,1-d/12)*40;
+const med=(needs.length?needs.filter(n=>s[n]).length/needs.length:1)*30;
+const cap=Math.min(1,av/(fam*4))*20;const fw=(Math.min(s.food,3)/3+Math.min(s.water,3)/3)/2*10;
+let t=dist+med+cap+fw,notes=[];if(pct(s)>.85){t-=8;notes.push('Penalty: over 85% full')}if(s.blocked){t-=25;notes.push('⚠ Road blocked/flooded')}
+return{s,d,sc:Math.max(0,Math.round(t)),parts:[dist,med,cap,fw].map(Math.round),notes,miss:needs.filter(n=>!s[n])}}).filter(Boolean).sort((a,b)=>b.sc-a.sc)}
+$('#go').onclick=()=>{const fam=+$('#fs').value;if(!(fam>=1)){toast('Enter a valid family size');return}
+const needs=[...document.querySelectorAll('#nf input:checked')].map(i=>i.value),r=rank(fam,needs).slice(0,4);
+map(r.map(x=>x.s.id));
+if(!r.length){$('#out').innerHTML='<div class="card">No shelter has enough free seats. Please use SOS.</div>';return}
+$('#out').innerHTML=r.map((x,i)=>`<div class="card res" style="border-left-color:${col(x.s)}"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${i==0?'⭐ Best match: ':''}${x.s.id}. ${x.s.name}</b><br><span class="pill ${cls(x.s)}">${lab(x.s)}</span> <small>${x.d.toFixed(1)} km · ${x.s.cap-x.s.occ} of ${x.s.cap} seats free</small></div><div class="score">${x.sc}%</div></div>
+<div class="bar"><i style="width:${x.sc}%;background:${col(x.s)}"></i></div>
+<small>Distance ${x.parts[0]}/40 · Needs ${x.parts[1]}/30 · Capacity ${x.parts[2]}/20 · Food/Water ${x.parts[3]}/10</small><br>
+${['Food','Water','Sanitation'].map(f=>`<span class="badge">✅ ${f}</span>`).join('')}${NEEDS.map(n=>`<span class="badge">${x.s[n[0]]?'✅':'❌'} ${n[1]}</span>`).join('')}
+${x.notes.map(n=>`<div style="color:var(--amb);font-weight:600">${n}</div>`).join('')}${x.miss.length?`<div class="mut">Missing: ${x.miss.join(', ')}</div>`:''}
+<div id="bk${x.s.id}"><button class="btn sm" style="margin-top:8px" onclick="bform(${x.s.id},${fam})">Book ${fam} seats</button></div></div>`).join('');
+$('#out').scrollIntoView({behavior:'smooth'})};
+
+// ---- booking (guest form)
+window.bform=(id,fam)=>{$('#bk'+id).innerHTML=`<div style="margin-top:8px"><b>Quick guest booking</b> <small>(no account needed)</small><input type="text" id="bn" placeholder="Name"><input type="text" id="bp" placeholder="Phone" style="margin-top:6px"><button class="btn" style="margin-top:8px" onclick="book(${id},${fam})">Confirm</button></div>`};
+window.book=(id,fam)=>{const n=$('#bn').value.trim(),p=$('#bp').value.trim();
+if(!n||!/^[0-9+\- ]{7,15}$/.test(p)){toast('Please enter a name and a valid phone number');return}
+const s=DB.sh.find(x=>x.id==id);if(s.cap-s.occ<fam){toast('Sorry, seats were just taken.');return}
+s.occ+=fam;const needs=[...document.querySelectorAll('#nf input:checked')].map(i=>i.value);
+const b={id:'BK'+Math.floor(1000+Math.random()*9000),sid:id,name:n,phone:p,size:fam,needs,status:'Booked',t:new Date().toLocaleString()};
+while(DB.bk.find(x=>x.id==b.id))b.id='BK'+Math.floor(1000+Math.random()*9000);
+DB.bk.push(b);save();map();
+$('#out').innerHTML=`<div class="card pass"><h3 style="margin-top:0">✅ Booking confirmed</h3><div id="qr" style="display:inline-block;padding:8px;background:#fff"></div>
+<h2 style="margin:6px 0">${b.id}</h2><b>${s.name}</b><br>${n} · Family of ${fam}<br><small>Show this QR at the entrance. Screenshot it in case the network drops.</small></div>`;
+if(window.QRCode)new QRCode($('#qr'),{text:`${b.id}|${s.name}|${fam}`,width:150,height:150});else $('#qr').textContent=b.id;
+toast(`📱 SMS to ${p}: Hi ${n}, ${fam} seats booked at ${s.name}. Pass ${b.id}. Stay safe.`)};
+
+// ---- SOS & reunite
+$('#sbtn').onclick=()=>{const n=$('#sn').value.trim(),p=$('#sp').value.trim(),x=$('#sx').value.trim();if(!n||!p){toast('Name and phone are required');return}
+DB.sos.push({id:DB.sos.length+1,name:n,phone:p,note:x,loc:me.set?`${me.x.toFixed(0)},${me.y.toFixed(0)}`:'unknown',done:false,t:new Date().toLocaleTimeString()});save();toast('🆘 SOS sent to the admin queue. Help is being coordinated.');$('#sx').value=''};
+$('#rbtn').onclick=()=>{const q=$('#rq').value.trim().toUpperCase();const b=q&&DB.bk.find(x=>x.id==q||x.phone.replace(/\D/g,'')==q.replace(/\D/g,''));
+$('#rres').innerHTML=b?(b.status=='Checked-in'?`✅ Checked in at <b>${DB.sh.find(s=>s.id==b.sid).name}</b>`:`🕒 Booked but not yet checked in.`):'No record found.'};
+
+// ---- Admin
+function admin(){const el=$('#adm');if(!isAdmin){el.innerHTML=`<div class="card" style="max-width:380px;margin:auto"><h3 style="margin-top:0">Admin / Volunteer login</h3><label>Username</label><input type="text" id="au" value=""><label>Password</label><input type="password" id="ap"><button class="btn" id="al" style="margin-top:10px;width:100%">Login</button><small>Demo: admin / admin123 · volunteer / help123</small></div>`;
+$('#al').onclick=()=>{const u=$('#au').value,p=$('#ap').value;if((u=='admin'&&p=='admin123')||(u=='volunteer'&&p=='help123')){isAdmin=u;admin()}else toast('Invalid credentials')};return}
+const tot=DB.sh.reduce((a,s)=>a+s.cap,0),oc=DB.sh.reduce((a,s)=>a+s.occ,0);
+const low=s=>s.water<2||s.food<2||pct(s)>.8||s.cap-s.occ<s.cap*.2;
+el.innerHTML=`<div class="card"><b>Signed in as ${isAdmin}</b> <button class="btn sm alt" onclick="isAdmin=false;admin()">Logout</button>
+<div class="grid" style="margin-top:10px"><div><h2 style="margin:0">${DB.bk.length}</h2>bookings</div><div><h2 style="margin:0">${Math.round(oc/tot*100)}%</h2>utilisation (${oc}/${tot})</div></div></div>
+<div class="card"><h3 style="margin-top:0">Shelters, supplies &amp; hazards</h3><div class="tw"><table><tr><th>Shelter</th><th>Occupied</th><th>Water d</th><th>Food d</th><th>Road</th></tr>
+${DB.sh.map(s=>`<tr style="background:${s.water<2||s.food<2?'#d92d2022':low(s)?'#d98a0022':''}"><td><b>${s.id}.</b> ${s.name} <span class="pill ${cls(s)}">${lab(s)}</span>${low(s)?' 🔔':''}</td>
+<td><input type="number" style="width:70px" value="${s.occ}" min="0" max="${s.cap}" onchange="upd(${s.id},'occ',this.value)">/${s.cap}</td>
+<td><input type="number" style="width:60px" step=".5" value="${s.water}" onchange="upd(${s.id},'water',this.value)"></td>
+<td><input type="number" style="width:60px" step=".5" value="${s.food}" onchange="upd(${s.id},'food',this.value)"></td>
+<td><button class="btn sm ${s.blocked?'':'alt'}" onclick="blk(${s.id})">${s.blocked?'⚠ Blocked':'Open'}</button></td></tr>`).join('')}</table></div>
+<small>Red row: supplies under 2 days. Amber: over 80% full or under 20% seats left.</small>
+<h4>Add shelter</h4><input type="text" id="nn" placeholder="Name" style="width:55%"> <input type="number" id="nc" placeholder="Capacity" style="width:30%"> <button class="btn sm" onclick="addS()">Add</button></div>
+<div class="card"><h3 style="margin-top:0">Check-in</h3><input type="text" id="ci" placeholder="Booking ID e.g. BK1234" style="width:60%"> <button class="btn sm" onclick="chk()">Verify &amp; check in</button> <span id="cir"></span>
+<div class="tw"><table><tr><th>ID</th><th>Name</th><th>Shelter</th><th>Size</th><th>Status</th></tr>${DB.bk.map(b=>`<tr><td>${b.id}</td><td>${b.name}</td><td>${b.sid}</td><td>${b.size}</td><td>${b.status}</td></tr>`).join('')||'<tr><td colspan=5>No bookings yet</td></tr>'}</table></div></div>
+<div class="card"><h3 style="margin-top:0">🆘 SOS queue (${DB.sos.filter(x=>!x.done).length} open)</h3>${DB.sos.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><b>${x.name}</b> ${x.phone} · map ${x.loc} · ${x.t}<br>${x.note||''} ${x.done?'✅ dispatched':`<button class="btn sm" onclick="DB.sos[${x.id-1}].done=true;save();admin()">Mark dispatched</button>`}</div>`).join('')||'None'}</div>
+<div class="card"><h3 style="margin-top:0">Report (CSV)</h3><textarea id="csv" rows="6" readonly>${csv()}</textarea><button class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#csv').value);toast('CSV copied')">Copy CSV</button> <button class="btn sm alt" onclick="if(confirm('Reset all data?')){DB=seed();save();admin()}">Reset demo data</button></div>`}
+const csv=()=>'Shelter,Capacity,Occupied,Available,Utilisation%,Bookings,WaterDays,FoodDays\n'+DB.sh.map(s=>[s.name,s.cap,s.occ,s.cap-s.occ,Math.round(pct(s)*100),DB.bk.filter(b=>b.sid==s.id).length,s.water,s.food].join(',')).join('\n');
+window.upd=(id,k,v)=>{const s=DB.sh.find(x=>x.id==id);v=+v;if(isNaN(v)||v<0){toast('Invalid value');return admin()}if(k=='occ'&&v>s.cap){toast('Cannot exceed capacity');return admin()}s[k]=v;save();admin()};
+window.blk=id=>{const s=DB.sh.find(x=>x.id==id);s.blocked=!s.blocked;save();admin();map()};
+window.addS=()=>{const n=$('#nn').value.trim(),c=+$('#nc').value;if(!n||!(c>0)){toast('Enter name and capacity');return}DB.sh.push({id:DB.sh.length+1,name:n,x:10+Math.random()*80,y:8+Math.random()*52,cap:c,occ:0,water:5,food:5,med:0,wheel:0,pet:0,infant:0,power:0,safe:0,blocked:false});save();admin();map()};
+window.chk=()=>{const b=DB.bk.find(x=>x.id==$('#ci').value.trim().toUpperCase());if(!b){$('#cir').textContent='❌ Not found';return}b.status='Checked-in';save();admin();$('#cir').textContent=`✅ ${b.name} (${b.size}) checked in`};
+window.tabs=tabs;tabs();map();
+</script></body></html>
